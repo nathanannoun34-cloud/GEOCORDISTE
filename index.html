@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GéoCordiste - Carte Interactive</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Leaflet Draw CSS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css"/>
+    
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+        }
+        #map {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 100%;
+            height: 100vh;
+        }
+        .info-panel {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+            background: white;
+            padding: 15px;
+            border-radius: 5px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.2);
+            max-width: 300px;
+        }
+        .path-list {
+            margin-top: 10px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .path-item {
+            padding: 5px;
+            margin: 5px 0;
+            background: #f0f0f0;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        .path-item:hover {
+            background: #e0e0e0;
+        }
+        .controls {
+            margin-top: 10px;
+        }
+        button {
+            margin: 5px;
+            padding: 5px 10px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #45a049;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div class="info-panel">
+        <h3>GéoCordiste</h3>
+        <div class="controls">
+            <button onclick="startNewPath()">Nouveau Chemin</button>
+            <button onclick="savePath()">Sauvegarder</button>
+            <button onclick="clearPath()">Effacer</button>
+        </div>
+        <div class="path-list" id="pathList">
+            <!-- Les chemins sauvegardés seront listés ici -->
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Leaflet Draw JS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+
+    <script>
+        // Initialisation de la carte
+        const map = L.map('map').setView([46.603354, 1.888334], 6); // Centre sur la France
+
+        // Couches de base
+        const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        });
+
+        const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/tiles/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: '© Esri'
+        });
+
+        const topoLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenTopoMap'
+        });
+
+        // Ajout des couches à la carte
+        const baseMaps = {
+            "OpenStreetMap": osmLayer,
+            "Satellite": satelliteLayer,
+            "Topographique": topoLayer
+        };
+
+        osmLayer.addTo(map);
+        L.control.layers(baseMaps).addTo(map);
+
+        // Initialisation des outils de dessin
+        let drawnItems = new L.FeatureGroup();
+        map.addLayer(drawnItems);
+
+        let drawControl = new L.Control.Draw({
+            draw: {
+                polygon: false,
+                circle: false,
+                rectangle: false,
+                circlemarker: false,
+                marker: true,
+                polyline: {
+                    shapeOptions: {
+                        color: '#2196F3',
+                        weight: 4
+                    }
+                }
+            },
+            edit: {
+                featureGroup: drawnItems
+            }
+        });
+        map.addControl(drawControl);
+
+        // Gestionnaire d'événements pour les dessins
+        let currentPath = null;
+        const paths = [];
+
+        map.on('draw:created', function(e) {
+            const layer = e.layer;
+            drawnItems.addLayer(layer);
+            currentPath = layer;
+        });
+
+        function startNewPath() {
+            clearPath();
+            new L.Draw.Polyline(map).enable();
+        }
+
+        function savePath() {
+            if (currentPath) {
+                const pathName = prompt("Nom du chemin :");
+                if (pathName) {
+                    paths.push({
+                        name: pathName,
+                        path: currentPath.toGeoJSON()
+                    });
+                    updatePathList();
+                    localStorage.setItem('savedPaths', JSON.stringify(paths));
+                }
+            }
+        }
+
+        function clearPath() {
+            drawnItems.clearLayers();
+            currentPath = null;
+        }
+
+        function updatePathList() {
+            const pathList = document.getElementById('pathList');
+            pathList.innerHTML = '';
+            paths.forEach((path, index) => {
+                const div = document.createElement('div');
+                div.className = 'path-item';
+                div.textContent = path.name;
+                div.onclick = () => loadPath(index);
+                pathList.appendChild(div);
+            });
+        }
+
+        function loadPath(index) {
+            const path = paths[index];
+            clearPath();
+            currentPath = L.geoJSON(path.path);
+            drawnItems.addLayer(currentPath);
+            map.fitBounds(currentPath.getBounds());
+        }
+
+        // Charger les chemins sauvegardés au démarrage
+        const savedPaths = localStorage.getItem('savedPaths');
+        if (savedPaths) {
+            paths.push(...JSON.parse(savedPaths));
+            updatePathList();
+        }
+    </script>
+</body>
+</html>
